@@ -4,7 +4,10 @@ import {
   Wallet,
   BriefcaseBusiness,
 } from 'lucide-react'
-
+import { 
+    useEffect, 
+    useState 
+} from 'react'
 import MetricCard from '../components/MetricCard'
 
 const holdings = [
@@ -26,7 +29,44 @@ const money = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value)
 
+// tell TypeScript what data to expect
+interface PortfolioAnalytics {
+  total_value: number
+  cash_balance: number
+  invested_market_value: number
+  unrealized_gain_loss: number
+  unrealized_return_pct: number
+}
+
 export default function Dashboard() {
+    const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+
+    useEffect(() => {
+    async function fetchAnalytics() {
+        try {
+        const response = await fetch(
+            'http://127.0.0.1:8000/portfolios/2/analytics'
+        )
+
+        if (!response.ok) {
+            throw new Error('Failed to fetch portfolio analytics')
+        }
+
+        const data = await response.json()
+        setAnalytics(data)
+        } catch (err) {
+        setError(
+            err instanceof Error ? err.message : 'An unexpected error occurred'
+        )
+        } finally {
+        setLoading(false)
+        }
+    }
+
+    fetchAnalytics()
+    }, [])
   return (
     <div className="space-y-7 p-8">
       {/* Portfolio heading */}
@@ -47,32 +87,42 @@ export default function Dashboard() {
       </section>
 
       {/* Summary cards */}
-      <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          label="Total portfolio value"
-          value={money(15690.15)}
-          description="Including cash balance"
-        />
+      {loading ? (
+        <p className="text-sm text-slate-500">
+            Loading portfolio data...
+        </p>
+        ) : error ? (
+        <p className="text-sm text-red-600">
+            {error}
+        </p>
+        ) : analytics ? (
+        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard
+            label="Total portfolio value"
+            value={money(analytics.total_value)}
+            description="Including cash balance"
+            />
 
-        <MetricCard
-          label="Unrealized gain"
-          value={`+${money(720)}`}
-          description="6.00% return on invested cost"
-          positive
-        />
+            <MetricCard
+            label="Unrealized gain"
+            value={`${analytics.unrealized_gain_loss >= 0 ? '+' : ''}${money(analytics.unrealized_gain_loss)}`}
+            description={`${analytics.unrealized_return_pct.toFixed(2)}% return on invested cost`}
+            positive={analytics.unrealized_gain_loss >= 0}
+            />
 
-        <MetricCard
-          label="Invested market value"
-          value={money(12720)}
-          description="Across 3 holdings"
-        />
+            <MetricCard
+            label="Invested market value"
+            value={money(analytics.invested_market_value)}
+            description="Across 3 holdings"
+            />
 
-        <MetricCard
-          label="Cash balance"
-          value={money(2970.15)}
-          description="Available portfolio cash"
-        />
-      </section>
+            <MetricCard
+            label="Cash balance"
+            value={money(analytics.cash_balance)}
+            description="Available portfolio cash"
+            />
+        </section>
+        ) : null}
 
       {/* Main dashboard content */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">

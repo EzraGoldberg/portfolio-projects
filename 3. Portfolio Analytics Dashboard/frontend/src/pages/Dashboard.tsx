@@ -1,0 +1,215 @@
+import {
+  ArrowUpRight,
+  TrendingUp,
+  Wallet,
+  BriefcaseBusiness,
+} from 'lucide-react'
+
+import MetricCard from '../components/MetricCard'
+
+const holdings = [
+  { ticker: 'RY.TO', name: 'Royal Bank of Canada', quantity: 20, price: 156, value: 3120, gain: 120 },
+  { ticker: 'TD.TO', name: 'Toronto-Dominion Bank', quantity: 30, price: 104, value: 3120, gain: 120 },
+  { ticker: 'VFV.TO', name: 'Vanguard S&P 500 ETF', quantity: 40, price: 162, value: 6480, gain: 480 },
+]
+
+const allocation = [
+  { label: 'Equities', value: 6240, percentage: 39.77 },
+  { label: 'Funds', value: 6480, percentage: 41.30 },
+  { label: 'Cash', value: 2970.15, percentage: 18.93 },
+]
+
+const money = (value: number) =>
+  new Intl.NumberFormat('en-CA', {
+    style: 'currency',
+    currency: 'CAD',
+    maximumFractionDigits: 2,
+  }).format(value)
+
+export default function Dashboard() {
+  return (
+    <div className="space-y-7 p-8">
+      {/* Portfolio heading */}
+      <section className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm text-slate-500">Your portfolio</p>
+          <h2 className="mt-1 text-2xl font-semibold text-slate-800">
+            Sample Growth Portfolio
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Portfolio ID: 2 · Base currency: CAD
+          </p>
+        </div>
+
+        <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700">
+          Synthetic sample data
+        </span>
+      </section>
+
+      {/* Summary cards */}
+      <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Total portfolio value"
+          value={money(15690.15)}
+          description="Including cash balance"
+        />
+
+        <MetricCard
+          label="Unrealized gain"
+          value={`+${money(720)}`}
+          description="6.00% return on invested cost"
+          positive
+        />
+
+        <MetricCard
+          label="Invested market value"
+          value={money(12720)}
+          description="Across 3 holdings"
+        />
+
+        <MetricCard
+          label="Cash balance"
+          value={money(2970.15)}
+          description="Available portfolio cash"
+        />
+      </section>
+
+      {/* Main dashboard content */}
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        {/* Performance placeholder */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm xl:col-span-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-slate-800">
+                Portfolio performance
+              </h3>
+              <p className="mt-1 text-sm text-slate-500">
+                Historical invested market value
+              </p>
+            </div>
+
+            <TrendingUp className="text-emerald-600" size={21} />
+          </div>
+
+          <div className="mt-8 flex h-44 items-center justify-center rounded-lg bg-slate-50">
+            <div className="text-center">
+              <TrendingUp className="mx-auto text-slate-400" size={32} />
+              <p className="mt-2 text-sm font-medium text-slate-600">
+                Performance chart coming next
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                We'll connect the historical price API here.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Allocation */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h3 className="font-semibold text-slate-800">
+            Asset allocation
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Portfolio value by category
+          </p>
+
+          <div className="mt-6 space-y-5">
+            {allocation.map((item) => (
+              <div key={item.label}>
+                <div className="mb-2 flex justify-between text-sm">
+                  <span className="font-medium text-slate-700">
+                    {item.label}
+                  </span>
+                  <span className="text-slate-500">
+                    {item.percentage.toFixed(2)}%
+                  </span>
+                </div>
+
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-600"
+                    style={{ width: `${item.percentage}%` }}
+                  />
+                </div>
+
+                <p className="mt-1 text-xs text-slate-400">
+                  {money(item.value)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Holdings table */}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+          <div>
+            <h3 className="font-semibold text-slate-800">
+              Top holdings
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Current portfolio positions
+            </p>
+          </div>
+
+          <BriefcaseBusiness size={20} className="text-slate-400" />
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-6 py-4 font-medium">Asset</th>
+                <th className="px-6 py-4 font-medium">Quantity</th>
+                <th className="px-6 py-4 font-medium">Latest price</th>
+                <th className="px-6 py-4 font-medium">Market value</th>
+                <th className="px-6 py-4 font-medium">Unrealized gain</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100">
+              {holdings.map((holding) => (
+                <tr key={holding.ticker} className="hover:bg-slate-50">
+                  <td className="px-6 py-4">
+                    <p className="font-semibold text-slate-800">
+                      {holding.ticker}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {holding.name}
+                    </p>
+                  </td>
+
+                  <td className="px-6 py-4 text-slate-600">
+                    {holding.quantity}
+                  </td>
+
+                  <td className="px-6 py-4 text-slate-600">
+                    {money(holding.price)}
+                  </td>
+
+                  <td className="px-6 py-4 font-medium text-slate-800">
+                    {money(holding.value)}
+                  </td>
+
+                  <td className="px-6 py-4 font-medium text-emerald-600">
+                    +{money(holding.gain)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
+          <p className="text-xs text-slate-500">
+            Showing 3 of 3 holdings
+          </p>
+          <button className="flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
+            View holdings <ArrowUpRight size={15} />
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}

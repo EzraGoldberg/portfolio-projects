@@ -6,6 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+from sqlalchemy.orm import sessionmaker
 
 class Base(DeclarativeBase):
     pass
@@ -38,3 +39,18 @@ def test_connection():
             text("SELECT current_database(), current_user")
         )
         return result.fetchone()
+
+# Create a reusable session factory
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+)
+
+# Provide a database session to API requests
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

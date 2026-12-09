@@ -1,13 +1,18 @@
 import {
   ArrowUpRight,
   TrendingUp,
-  Wallet,
   BriefcaseBusiness,
 } from 'lucide-react'
-import { 
-    useEffect, 
-    useState 
-} from 'react'
+import { useEffect, useState } from 'react'
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import MetricCard from '../components/MetricCard'
 
 const holdings = [
@@ -37,11 +42,18 @@ interface PortfolioAnalytics {
   unrealized_gain_loss: number
   unrealized_return_pct: number
 }
-
+interface PerformancePoint {
+  date: string
+  portfolio_value: number
+  return_pct: number
+}
 export default function Dashboard() {
     const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const [performance, setPerformance] = useState<PerformancePoint[]>([])
+    const [performanceLoading, setPerformanceLoading] = useState(true)
+    const [performanceError, setPerformanceError] = useState<string | null>(null)
 
     useEffect(() => {
     async function fetchAnalytics() {
@@ -64,9 +76,35 @@ export default function Dashboard() {
         setLoading(false)
         }
     }
-
+    
     fetchAnalytics()
     }, [])
+
+    useEffect(() => {
+      async function fetchPerformance() {
+        try {
+          const response = await fetch(
+            'http://127.0.0.1:8000/portfolios/2/performance'
+          )
+
+          if (!response.ok) {
+            throw new Error('Failed to fetch performance data')
+          }
+
+          const data: PerformancePoint[] = await response.json()
+          setPerformance(data)
+        } catch (err) {
+          setPerformanceError(
+            err instanceof Error ? err.message : 'Unable to load performance'
+          )
+        } finally {
+          setPerformanceLoading(false)
+        }
+      }
+
+      fetchPerformance()
+    }, [])
+
   return (
     <div className="space-y-7 p-8">
       {/* Portfolio heading */}
@@ -141,16 +179,51 @@ export default function Dashboard() {
             <TrendingUp className="text-emerald-600" size={21} />
           </div>
 
-          <div className="mt-8 flex h-44 items-center justify-center rounded-lg bg-slate-50">
-            <div className="text-center">
-              <TrendingUp className="mx-auto text-slate-400" size={32} />
-              <p className="mt-2 text-sm font-medium text-slate-600">
-                Performance chart coming next
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                We'll connect the historical price API here.
-              </p>
-            </div>
+          <div className="mt-8 h-64">
+            {performanceLoading ? (
+              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                Loading performance data...
+              </div>
+            ) : performanceError ? (
+              <div className="flex h-full items-center justify-center text-sm text-red-600">
+                {performanceError}
+              </div>
+            ) : performance.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                No historical performance data available.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={performance}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    tickFormatter={(value) => `$${Number(value).toLocaleString('en-CA')}`}
+                    tick={{ fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={85}
+                  />
+                  <Tooltip
+                    formatter={(value) => money(Number(value))}
+                    labelFormatter={(label) => `Date: ${label}`}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="portfolio_value"
+                    stroke="#2563EB"
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 5 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 

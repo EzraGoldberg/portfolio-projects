@@ -6,26 +6,17 @@ import {
 import { useEffect, useState } from 'react'
 import {
   CartesianGrid,
+  Cell,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 import MetricCard from '../components/MetricCard'
-
-const holdings = [
-  { ticker: 'RY.TO', name: 'Royal Bank of Canada', quantity: 20, price: 156, value: 3120, gain: 120 },
-  { ticker: 'TD.TO', name: 'Toronto-Dominion Bank', quantity: 30, price: 104, value: 3120, gain: 120 },
-  { ticker: 'VFV.TO', name: 'Vanguard S&P 500 ETF', quantity: 40, price: 162, value: 6480, gain: 480 },
-]
-
-const allocation = [
-  { label: 'Equities', value: 6240, percentage: 39.77 },
-  { label: 'Funds', value: 6480, percentage: 41.30 },
-  { label: 'Cash', value: 2970.15, percentage: 18.93 },
-]
 
 const money = (value: number) =>
   new Intl.NumberFormat('en-CA', {
@@ -41,11 +32,29 @@ interface PortfolioAnalytics {
   invested_market_value: number
   unrealized_gain_loss: number
   unrealized_return_pct: number
+  holdings: Holding[]
+  allocation_by_type: AllocationItem[]
 }
 interface PerformancePoint {
   date: string
   portfolio_value: number
   return_pct: number
+}
+interface Holding {
+  ticker: string
+  name: string
+  asset_type: string
+  quantity: number
+  latest_price: number
+  market_value: number
+  gain_loss: number
+  return_pct: number
+}
+
+interface AllocationItem {
+  asset_type: string
+  market_value: number
+  allocation_pct: number
 }
 export default function Dashboard() {
     const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
@@ -54,6 +63,15 @@ export default function Dashboard() {
     const [performance, setPerformance] = useState<PerformancePoint[]>([])
     const [performanceLoading, setPerformanceLoading] = useState(true)
     const [performanceError, setPerformanceError] = useState<string | null>(null)
+    const holdings = analytics?.holdings ?? []
+    const allocation = analytics?.allocation_by_type ?? []
+    const allocationColors = [
+      '#2563EB',
+      '#0D9488',
+      '#F59E0B',
+      '#8B5CF6',
+      '#64748B',
+    ]
 
     useEffect(() => {
     async function fetchAnalytics() {
@@ -236,34 +254,75 @@ export default function Dashboard() {
             Portfolio value by category
           </p>
 
-          <div className="mt-6 space-y-5">
-            {allocation.map((item) => (
-              <div key={item.label}>
-                <div className="mb-2 flex justify-between text-sm">
-                  <span className="font-medium text-slate-700">
-                    {item.label}
-                  </span>
-                  <span className="text-slate-500">
-                    {item.percentage.toFixed(2)}%
-                  </span>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-blue-600"
-                    style={{ width: `${item.percentage}%` }}
-                  />
-                </div>
-
-                <p className="mt-1 text-xs text-slate-400">
-                  {money(item.value)}
-                </p>
+          {loading ? (
+            <p className="mt-6 text-sm text-slate-500">
+              Loading allocation...
+            </p>
+          ) : error ? (
+            <p className="mt-6 text-sm text-red-600">
+              Unable to load allocation.
+            </p>
+          ) : allocation.length === 0 ? (
+            <p className="mt-6 text-sm text-slate-500">
+              No allocation data available.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={allocation}
+                      dataKey="market_value"
+                      nameKey="asset_type"
+                      innerRadius={48}
+                      outerRadius={72}
+                      paddingAngle={3}
+                    >
+                      {allocation.map((item, index) => (
+                        <Cell
+                          key={item.asset_type}
+                          fill={allocationColors[index % allocationColors.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => money(Number(value))} />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
+
+              <div className="mt-3 space-y-3">
+                {allocation.map((item, index) => (
+                  <div
+                    key={item.asset_type}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            allocationColors[index % allocationColors.length],
+                        }}
+                      />
+                      <span className="capitalize text-slate-700">
+                        {item.asset_type}
+                      </span>
+                    </div>
+
+                    <div className="text-right">
+                      <span>{item.allocation_pct.toFixed(2)}%</span>
+                      <span className="ml-2 text-xs text-slate-400">
+                        {money(item.market_value)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </section>
-
       {/* Holdings table */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
@@ -284,6 +343,7 @@ export default function Dashboard() {
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-6 py-4 font-medium">Asset</th>
+                <th className="px-6 py-4 font-medium">Asset type</th>
                 <th className="px-6 py-4 font-medium">Quantity</th>
                 <th className="px-6 py-4 font-medium">Latest price</th>
                 <th className="px-6 py-4 font-medium">Market value</th>
@@ -303,20 +363,27 @@ export default function Dashboard() {
                     </p>
                   </td>
 
+                  <td className="px-6 py-4 capitalize text-slate-600">
+                    {holding.asset_type}
+                  </td>
+
                   <td className="px-6 py-4 text-slate-600">
                     {holding.quantity}
                   </td>
 
                   <td className="px-6 py-4 text-slate-600">
-                    {money(holding.price)}
+                    {money(holding.latest_price)}
                   </td>
 
                   <td className="px-6 py-4 font-medium text-slate-800">
-                    {money(holding.value)}
+                    {money(holding.market_value)}
                   </td>
 
-                  <td className="px-6 py-4 font-medium text-emerald-600">
-                    +{money(holding.gain)}
+                  <td className={`px-6 py-4 font-medium ${
+                    holding.gain_loss >= 0 ? 'text-emerald-600' : 'text-red-600'
+                  }`}>
+                    {holding.gain_loss >= 0 ? '+' : ''}
+                    {money(holding.gain_loss)}
                   </td>
                 </tr>
               ))}
@@ -326,7 +393,7 @@ export default function Dashboard() {
 
         <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
           <p className="text-xs text-slate-500">
-            Showing 3 of 3 holdings
+            Showing {holdings.length} holdings
           </p>
           <button className="flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
             View holdings <ArrowUpRight size={15} />

@@ -56,6 +56,13 @@ interface AllocationItem {
   market_value: number
   allocation_pct: number
 }
+
+interface Portfolio {
+  id: number
+  name: string
+  base_currency: string
+}
+
 export default function Dashboard() {
     const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
     const [loading, setLoading] = useState(true)
@@ -65,6 +72,16 @@ export default function Dashboard() {
     const [performanceError, setPerformanceError] = useState<string | null>(null)
     const holdings = analytics?.holdings ?? []
     const allocation = analytics?.allocation_by_type ?? []
+    const [assetTypeFilter, setAssetTypeFilter] = useState('all')
+    const [portfolios, setPortfolios] = useState<Portfolio[]>([])
+    const [selectedPortfolioId, setSelectedPortfolioId] = useState(2)
+    const [portfoliosError, setPortfoliosError] = useState<string | null>(null)
+    const selectedPortfolio = portfolios.find((p) => p.id === selectedPortfolioId)
+    
+    const filteredHoldings = holdings.filter((holding) =>
+      assetTypeFilter === 'all' ||
+      holding.asset_type === assetTypeFilter
+    )
     const allocationColors = [
       '#2563EB',
       '#0D9488',
@@ -72,6 +89,23 @@ export default function Dashboard() {
       '#8B5CF6',
       '#64748B',
     ]
+
+    useEffect(() => {
+      async function fetchPortfolios() {
+        try {
+          const response = await fetch('http://127.0.0.1:8000/portfolios')
+          if (!response.ok) {
+            throw new Error('Failed to fetch portfolios')
+          }
+          setPortfolios(await response.json())
+        } catch (err) {
+          setPortfoliosError(
+            err instanceof Error ? err.message : 'Unable to load portfolios'
+          )
+        }
+      }
+      fetchPortfolios()
+    }, [])
 
     useEffect(() => {
     async function fetchAnalytics() {
@@ -128,13 +162,28 @@ export default function Dashboard() {
       {/* Portfolio heading */}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm text-slate-500">Your portfolio</p>
-          <h2 className="mt-1 text-2xl font-semibold text-slate-800">
-            Sample Growth Portfolio
-          </h2>
+          <label htmlFor="portfolio-select" className="text-sm text-slate-500">
+            Your portfolio
+          </label>
+          <select
+            id="portfolio-select"
+            value={selectedPortfolioId}
+            onChange={(event) => setSelectedPortfolioId(Number(event.target.value))}
+            className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-lg font-semibold text-slate-800"
+          >
+            {portfolios.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
           <p className="mt-1 text-sm text-slate-500">
-            Portfolio ID: 2 · Base currency: CAD
+            Portfolio ID: {selectedPortfolioId} · Base currency:{' '}
+            {selectedPortfolio?.base_currency ?? '—'}
           </p>
+          {portfoliosError && (
+            <p className="mt-1 text-sm text-red-600">{portfoliosError}</p>
+          )}
         </div>
 
         <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700">
@@ -324,6 +373,25 @@ export default function Dashboard() {
         </div>
       </section>
       {/* Holdings table */}
+      <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <label htmlFor="asset-filter" className="text-sm font-medium text-slate-600">
+          Filter by asset type
+        </label>
+
+        <select
+          id="asset-filter"
+          value={assetTypeFilter}
+          onChange={(event) => setAssetTypeFilter(event.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          <option value="all">All assets</option>
+          {[...new Set(holdings.map((holding) => holding.asset_type))].map((type) => (
+            <option key={type} value={type}>
+              {type.charAt(0).toUpperCase() + type.slice(1)}
+            </option>
+          ))}
+        </select>
+      </div>
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
           <div>
@@ -350,50 +418,64 @@ export default function Dashboard() {
                 <th className="px-6 py-4 font-medium">Unrealized gain</th>
               </tr>
             </thead>
-
             <tbody className="divide-y divide-slate-100">
-              {holdings.map((holding) => (
-                <tr key={holding.ticker} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
-                    <p className="font-semibold text-slate-800">
-                      {holding.ticker}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {holding.name}
-                    </p>
-                  </td>
-
-                  <td className="px-6 py-4 capitalize text-slate-600">
-                    {holding.asset_type}
-                  </td>
-
-                  <td className="px-6 py-4 text-slate-600">
-                    {holding.quantity}
-                  </td>
-
-                  <td className="px-6 py-4 text-slate-600">
-                    {money(holding.latest_price)}
-                  </td>
-
-                  <td className="px-6 py-4 font-medium text-slate-800">
-                    {money(holding.market_value)}
-                  </td>
-
-                  <td className={`px-6 py-4 font-medium ${
-                    holding.gain_loss >= 0 ? 'text-emerald-600' : 'text-red-600'
-                  }`}>
-                    {holding.gain_loss >= 0 ? '+' : ''}
-                    {money(holding.gain_loss)}
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                    Loading holdings...
                   </td>
                 </tr>
-              ))}
+              ) : error ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-red-600">
+                    Unable to load holdings.
+                  </td>
+                </tr>
+              ) : holdings.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-slate-500">
+                    No holdings found.
+                  </td>
+                </tr>
+              ) : (
+                filteredHoldings.map((holding) => (
+                  <tr key={holding.ticker} className="hover:bg-slate-50">
+                    <td className="px-6 py-4">
+                      <p className="font-semibold text-slate-800">
+                        {holding.ticker}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {holding.name}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4 capitalize text-slate-600">
+                      {holding.asset_type}
+                    </td>
+                    <td className="px-6 py-4 text-slate-600">
+                      {holding.quantity}
+                    </td>
+                    <td className="px-6 py-4 text-slate-600">
+                      {money(holding.latest_price)}
+                    </td>
+                    <td className="px-6 py-4 font-medium text-slate-800">
+                      {money(holding.market_value)}
+                    </td>
+                    <td className={`px-6 py-4 font-medium ${
+                      holding.gain_loss >= 0 ? 'text-emerald-600' : 'text-red-600'
+                    }`}>
+                      {holding.gain_loss >= 0 ? '+' : ''}
+                      {money(holding.gain_loss)}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
           <p className="text-xs text-slate-500">
-            Showing {holdings.length} holdings
+            Showing {filteredHoldings.length} of {holdings.length} holdings
           </p>
           <button className="flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
             View holdings <ArrowUpRight size={15} />

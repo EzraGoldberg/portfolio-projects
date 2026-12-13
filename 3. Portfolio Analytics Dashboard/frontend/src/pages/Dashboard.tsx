@@ -78,7 +78,13 @@ export default function Dashboard() {
     const [selectedPortfolioId, setSelectedPortfolioId] = useState(2)
     const [portfoliosError, setPortfoliosError] = useState<string | null>(null)
     const selectedPortfolio = portfolios.find((p) => p.id === selectedPortfolioId)
-    
+    const [startDate, setStartDate] = useState('')
+    const [endDate, setEndDate] = useState('')
+    const filteredPerformance = performance.filter(
+      (point) =>
+        (startDate === '' || point.date >= startDate) &&
+        (endDate === '' || point.date <= endDate)
+    )
     const [refreshKey, setRefreshKey] = useState(0) //transaction counter for refreshing data
 
     const filteredHoldings = holdings.filter((holding) =>
@@ -180,6 +186,8 @@ export default function Dashboard() {
     setError(null)
     setPerformanceError(null)
     setAssetTypeFilter('all')
+    setStartDate('')
+    setEndDate('')
   }
   return (
     <div className="space-y-7 p-8">
@@ -269,7 +277,39 @@ export default function Dashboard() {
 
             <TrendingUp className="text-emerald-600" size={21} />
           </div>
-
+          {/* Controls to filter the time chart */}
+          <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-slate-600"> 
+            <label>
+              From{' '}
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="rounded-lg border border-slate-300 px-2 py-1"
+              />
+            </label>
+            <label>
+              To{' '}
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="rounded-lg border border-slate-300 px-2 py-1"
+              />
+            </label>
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('')
+                  setEndDate('')
+                }}
+                className="font-medium text-blue-700 hover:text-blue-900"
+              >
+                Clear
+              </button>
+            )}
+          </div>
           <div className="mt-8 h-64">
             {performanceLoading ? (
               <div className="flex h-full items-center justify-center text-sm text-slate-500">
@@ -279,13 +319,13 @@ export default function Dashboard() {
               <div className="flex h-full items-center justify-center text-sm text-red-600">
                 {performanceError}
               </div>
-            ) : performance.length === 0 ? (
+            ) : filteredPerformance.length === 0 ? (
               <div className="flex h-full items-center justify-center text-sm text-slate-500">
-                No historical performance data available.
+                No performance data for this range.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={performance}>
+                <LineChart data={filteredPerformance}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="date"
@@ -299,6 +339,7 @@ export default function Dashboard() {
                     tickLine={false}
                     axisLine={false}
                     width={85}
+                    domain={['auto', 'auto']}
                   />
                   <Tooltip
                     formatter={(value) => money(Number(value))}

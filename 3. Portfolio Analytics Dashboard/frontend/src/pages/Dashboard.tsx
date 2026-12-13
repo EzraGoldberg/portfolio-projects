@@ -108,55 +108,76 @@ export default function Dashboard() {
     }, [])
 
     useEffect(() => {
+      let ignore = false
     async function fetchAnalytics() {
         try {
         const response = await fetch(
-            'http://127.0.0.1:8000/portfolios/2/analytics'
+            `http://127.0.0.1:8000/portfolios/${selectedPortfolioId}/analytics`
         )
-
         if (!response.ok) {
             throw new Error('Failed to fetch portfolio analytics')
         }
-
-        const data = await response.json()
-        setAnalytics(data)
-        } catch (err) {
-        setError(
+        const data: PortfolioAnalytics = await response.json()
+        if (!ignore) setAnalytics(data)
+      } catch (err) {
+        if (!ignore) {
+          setError(
             err instanceof Error ? err.message : 'An unexpected error occurred'
-        )
-        } finally {
-        setLoading(false)
+          )
         }
+      } finally {
+        if (!ignore) setLoading(false)
+      }
     }
-    
+
     fetchAnalytics()
-    }, [])
+    return () => {
+      ignore = true
+    }
+  }, [selectedPortfolioId])
+
 
     useEffect(() => {
+      let ignore = false
+
       async function fetchPerformance() {
         try {
           const response = await fetch(
-            'http://127.0.0.1:8000/portfolios/2/performance'
+            `http://127.0.0.1:8000/portfolios/${selectedPortfolioId}/performance`
           )
-
           if (!response.ok) {
             throw new Error('Failed to fetch performance data')
           }
-
           const data: PerformancePoint[] = await response.json()
-          setPerformance(data)
+          if (!ignore) setPerformance(data)
         } catch (err) {
-          setPerformanceError(
-            err instanceof Error ? err.message : 'Unable to load performance'
-          )
+          if (!ignore) {
+            setPerformanceError(
+              err instanceof Error ? err.message : 'Unable to load performance'
+            )
+          }
         } finally {
-          setPerformanceLoading(false)
+          if (!ignore) setPerformanceLoading(false)
         }
       }
 
       fetchPerformance()
-    }, [])
+      return () => {
+        ignore = true
+      }
+    }, [selectedPortfolioId])
 
+  
+  function handlePortfolioChange(id: number) {
+    setSelectedPortfolioId(id)
+    setAnalytics(null)
+    setPerformance([])
+    setLoading(true)
+    setPerformanceLoading(true)
+    setError(null)
+    setPerformanceError(null)
+    setAssetTypeFilter('all')
+  }
   return (
     <div className="space-y-7 p-8">
       {/* Portfolio heading */}
@@ -168,7 +189,7 @@ export default function Dashboard() {
           <select
             id="portfolio-select"
             value={selectedPortfolioId}
-            onChange={(event) => setSelectedPortfolioId(Number(event.target.value))}
+            onChange={(event) => handlePortfolioChange(Number(event.target.value))}
             className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-lg font-semibold text-slate-800"
           >
             {portfolios.map((p) => (
@@ -218,7 +239,7 @@ export default function Dashboard() {
             <MetricCard
             label="Invested market value"
             value={money(analytics.invested_market_value)}
-            description="Across 3 holdings"
+            description={`Across ${holdings.length} holdings`}
             />
 
             <MetricCard

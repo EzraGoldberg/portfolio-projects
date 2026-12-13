@@ -1,170 +1,118 @@
-from datetime import date
+import random
+from datetime import date, timedelta
 from decimal import Decimal
-from sqlalchemy.orm import sessionmaker
+
+from sqlalchemy.orm import Session
 
 from database import engine
 from models import Portfolio, Asset, Holding, Transaction, HistoricalPrice
 
-Session = sessionmaker(bind=engine)
-session = Session()
+RECENT_DATES = [date(2026, 12, d) for d in (1, 2, 3, 4, 7, 8)]
 
-try:
-    portfolio_name = "Sample Growth Portfolio"
+# ticker: (name, asset type, closes matching RECENT_DATES)
+ASSETS = {
+    "RY.TO": ("Royal Bank of Canada", "equity",
+              ["151.00", "152.50", "151.75", "154.00", "155.25", "156.00"]),
+    "TD.TO": ("Toronto-Dominion Bank", "equity",
+              ["101.00", "101.50", "102.25", "101.75", "103.00", "104.00"]),
+    "VFV.TO": ("Vanguard S&P 500 Index ETF", "fund",
+               ["155.00", "156.50", "157.00", "158.25", "160.00", "162.00"]),
+    "ZAG.TO": ("BMO Aggregate Bond Index ETF", "bond",
+               ["14.05", "14.08", "14.10", "14.12", "14.17", "14.20"]),
+    "XEF.TO": ("iShares Core MSCI EAFE IMI Index ETF", "fund",
+               ["41.50", "41.75", "41.90", "42.00", "42.30", "42.50"]),
+    "ENB.TO": ("Enbridge Inc.", "equity",
+               ["56.50", "57.00", "56.75", "57.25", "57.60", "58.00"]),
+}
 
-    # Prevent duplicate sample data if the script is run again.
-    existing = session.query(Portfolio).filter_by(name=portfolio_name).first()
+# buys: (ticker, quantity, price), one per ticker
+PORTFOLIOS = [
+    {
+        "name": "Sample Growth Portfolio",
+        "description": "Fictional portfolio for dashboard development.",
+        "deposit": "15000",
+        "withdrawal": None,
+        "buys": [("RY.TO", "20", "150"), ("TD.TO", "30", "100"),
+                 ("VFV.TO", "40", "150")],
+    },
+    {
+        "name": "Sample Balanced Portfolio",
+        "description": "Fictional mix of bonds, funds and equities.",
+        "deposit": "25000",
+        "withdrawal": "500",
+        "buys": [("ZAG.TO", "600", "14"), ("XEF.TO", "150", "40"),
+                 ("ENB.TO", "80", "55"), ("VFV.TO", "20", "148")],
+    },
+]
 
-    if existing:
-        print("Sample portfolio already exists. No data added.")
-    else:
-        # 1. Create portfolio
-        portfolio = Portfolio(
-            name=portfolio_name,
-            description="Fictional portfolio for dashboard development.",
-            base_currency="CAD",
-        )
-        session.add(portfolio)
-        session.flush()
+def build_history(ticker, recent, days=90):
+    """Keep the recent closes and generate earlier weekdays backwards."""
+    rng = random.Random(ticker)  # same prices on every run
+    history = dict(zip(RECENT_DATES, map(Decimal, recent)))
+    day, price = RECENT_DATES[0], Decimal(recent[0])
+    while len(history) < days:
+        day -= timedelta(days=1)
+        if day.weekday() < 5:
+            change = Decimal(str(round(rng.uniform(-0.008, 0.009), 5)))
+            price = (price / (1 + change)).quantize(Decimal("0.01"))
+            history[day] = price
+    return history
 
-        # 2. Create assets
-        assets = [
-            Asset(
-                ticker="RY.TO",
-                name="Royal Bank of Canada",
-                asset_type="equity",
-                currency="CAD",
-            ),
-            Asset(
-                ticker="TD.TO",
-                name="Toronto-Dominion Bank",
-                asset_type="equity",
-                currency="CAD",
-            ),
-            Asset(
-                ticker="VFV.TO",
-                name="Vanguard S&P 500 Index ETF",
-                asset_type="fund",
-                currency="CAD",
-            ),
-        ]
-        session.add_all(assets)
-        session.flush()
 
-        ry, td, vfv = assets
+def seed_assets(session):
+    assets = {}
+    for ticker, (name, asset_type, recent) in ASSETS.items():
+        asset = session.query(Asset).filter_by(ticker=ticker).first()
+        if not asset:
+            asset = Asset(ticker=ticker, name=name,
+                          asset_type=asset_type, currency="CAD")
+            session.add(asset)
+            session.flush()
 
-        # 3. Create current holdings
-        holdings = [
-            Holding(
-                portfolio_id=portfolio.id,
-                asset_id=ry.id,
-                quantity=Decimal("20"),
-                average_cost=Decimal("150.00"),
-            ),
-            Holding(
-                portfolio_id=portfolio.id,
-                asset_id=td.id,
-                quantity=Decimal("30"),
-                average_cost=Decimal("100.00"),
-            ),
-            Holding(
-                portfolio_id=portfolio.id,
-                asset_id=vfv.id,
-                quantity=Decimal("40"),
-                average_cost=Decimal("150.00"),
-            ),
-        ]
-        session.add_all(holdings)
+        existing = {p.price_date for p in
+                    session.query(HistoricalPrice).filter_by(asset_id=asset.id)}
+        for day, close in build_history(ticker, recent).items():
+            if day not in existing:
+                session.add(HistoricalPrice(
+                    asset_id=asset.id, price_date=day, close_price=close))
+        assets[ticker] = asset
+    return assets
 
-        # 4. Create transactions
-        # Deposit amount is represented as quantity × price.
-        transactions = [
-            Transaction(
-                portfolio_id=portfolio.id,
-                asset_id=None,
-                transaction_type="deposit",
-                transaction_date=date(2026, 1, 5),
-                quantity=Decimal("15000"),
-                price=Decimal("1.00"),
-                fees=Decimal("0"),
-                notes="Initial portfolio deposit (synthetic).",
-            ),
-            Transaction(
-                portfolio_id=portfolio.id,
-                asset_id=ry.id,
-                transaction_type="buy",
-                transaction_date=date(2026, 1, 5),
-                quantity=Decimal("20"),
-                price=Decimal("150.00"),
-                fees=Decimal("9.95"),
-                notes="Synthetic purchase.",
-            ),
-            Transaction(
-                portfolio_id=portfolio.id,
-                asset_id=td.id,
-                transaction_type="buy",
-                transaction_date=date(2026, 1, 5),
-                quantity=Decimal("30"),
-                price=Decimal("100.00"),
-                fees=Decimal("9.95"),
-                notes="Synthetic purchase.",
-            ),
-            Transaction(
-                portfolio_id=portfolio.id,
-                asset_id=vfv.id,
-                transaction_type="buy",
-                transaction_date=date(2026, 1, 5),
-                quantity=Decimal("40"),
-                price=Decimal("150.00"),
-                fees=Decimal("9.95"),
-                notes="Synthetic purchase.",
-            ),
-        ]
-        session.add_all(transactions)
 
-        # 5. Create synthetic historical prices
-        price_history = {
-            ry: [
-                ("2026-12-01", "151.00"),
-                ("2026-12-02", "152.50"),
-                ("2026-12-03", "151.75"),
-                ("2026-12-04", "154.00"),
-                ("2026-12-07", "155.25"),
-                ("2026-12-08", "156.00"),
-            ],
-            td: [
-                ("2026-12-01", "101.00"),
-                ("2026-12-02", "101.50"),
-                ("2026-12-03", "102.25"),
-                ("2026-12-04", "101.75"),
-                ("2026-12-07", "103.00"),
-                ("2026-12-08", "104.00"),
-            ],
-            vfv: [
-                ("2026-12-01", "155.00"),
-                ("2026-12-02", "156.50"),
-                ("2026-12-03", "157.00"),
-                ("2026-12-04", "158.25"),
-                ("2026-12-07", "160.00"),
-                ("2026-12-08", "162.00"),
-            ],
-        }
+def seed_portfolio(session, data, assets):
+    if session.query(Portfolio).filter_by(name=data["name"]).first():
+        print(f"Skipped (already exists): {data['name']}")
+        return
 
-        for asset, prices in price_history.items():
-            for price_date, close_price in prices:
-                session.add(
-                    HistoricalPrice(
-                        asset_id=asset.id,
-                        price_date=date.fromisoformat(price_date),
-                        close_price=Decimal(close_price),
-                    )
-                )
+    portfolio = Portfolio(name=data["name"], description=data["description"],
+                          base_currency="CAD")
+    session.add(portfolio)
+    session.flush()
 
-        session.commit()
-        print("Synthetic portfolio and historical-price data created!")
+    def add_transaction(kind, day, quantity, price="1", fees="0", asset_id=None):
+        session.add(Transaction(
+            portfolio_id=portfolio.id, asset_id=asset_id,
+            transaction_type=kind, transaction_date=day,
+            quantity=Decimal(quantity), price=Decimal(price),
+            fees=Decimal(fees), notes="Synthetic data."))
 
-except Exception:
-    session.rollback()
-    raise
+    add_transaction("deposit", date(2026, 1, 5), data["deposit"])
+    for ticker, quantity, price in data["buys"]:
+        asset_id = assets[ticker].id
+        session.add(Holding(
+            portfolio_id=portfolio.id, asset_id=asset_id,
+            quantity=Decimal(quantity), average_cost=Decimal(price)))
+        add_transaction("buy", date(2026, 1, 5), quantity, price,
+                        "9.95", asset_id)
+    if data["withdrawal"]:
+        add_transaction("withdrawal", date(2026, 3, 2), data["withdrawal"])
+    print(f"Created: {data['name']}")
 
-finally:
-    session.close()
+
+if __name__ == "__main__":
+    # Commits if everything succeeds, rolls back otherwise
+    with Session(engine) as session, session.begin():
+        assets = seed_assets(session)
+        for data in PORTFOLIOS:
+            seed_portfolio(session, data, assets)
+

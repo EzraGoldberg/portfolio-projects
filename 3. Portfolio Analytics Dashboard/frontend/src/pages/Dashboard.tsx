@@ -17,6 +17,7 @@ import {
   YAxis,
 } from 'recharts'
 import MetricCard from '../components/MetricCard'
+import TransactionForm from '../components/TransactionForm'
 
 const money = (value: number) =>
   new Intl.NumberFormat('en-CA', {

@@ -6,12 +6,14 @@ import schemas
 from database import get_db
 import analytics
 from fastapi.middleware.cors import CORSMiddleware
+from transactions import router as transaction_router
 
 app = FastAPI(
     title="Portfolio Analytics API",
     description="Backend API for the Portfolio Analytics Dashboard",
     version="0.2.0",
 )
+app.include_router(transaction_router)
 
 app.add_middleware(
     CORSMiddleware,

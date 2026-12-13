@@ -1,9 +1,23 @@
 from decimal import Decimal
+
 from fastapi import APIRouter, HTTPException
+from sqlalchemy.orm import Session
+
+from database import engine
 from models import Portfolio, Asset, Holding, Transaction
+from schemas import TransactionCreate
 
 router = APIRouter()
-ZERO = Decimal("0") 
+ZERO = Decimal("0")
+
+
+def cash_balance(transactions):
+    total = ZERO
+    for t in transactions:
+        sign = 1 if t.transaction_type in ("deposit", "sell", "dividend") else -1
+        total += sign * t.quantity * t.price - t.fees
+    return total
+
 
 def apply_transaction(session, portfolio_id, data):
     # The row lock stops two requests from spending the same cash
@@ -15,12 +29,7 @@ def apply_transaction(session, portfolio_id, data):
     if history and data.transaction_date < max(t.transaction_date for t in history):
         raise HTTPException(400, "Date is earlier than the latest transaction")
 
-    total = ZERO
-    for t in history:
-        sign = 1 if t.transaction_type in ("deposit", "sell", "dividend") else -1
-        total += sign * t.quantity * t.price - t.fees
-    cash = total
-
+    cash = cash_balance(history)
     amount = data.quantity * data.price
 
     if data.transaction_type == "withdrawal" and amount > cash:
@@ -59,3 +68,13 @@ def apply_transaction(session, portfolio_id, data):
     transaction = Transaction(portfolio_id=portfolio_id, **data.model_dump())
     session.add(transaction)
     return transaction
+
+
+@router.post("/portfolios/{portfolio_id}/transactions", status_code=201)
+def create_transaction(portfolio_id: int, data: TransactionCreate):
+    # Holding and transaction are saved together, or not at all
+    with Session(engine) as session, session.begin():
+        transaction = apply_transaction(session, portfolio_id, data)
+        session.flush()
+        new_id = transaction.id
+    return {"id": new_id}

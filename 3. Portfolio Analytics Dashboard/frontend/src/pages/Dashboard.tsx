@@ -79,6 +79,8 @@ export default function Dashboard() {
     const [portfoliosError, setPortfoliosError] = useState<string | null>(null)
     const selectedPortfolio = portfolios.find((p) => p.id === selectedPortfolioId)
     
+    const [refreshKey, setRefreshKey] = useState(0) //transaction counter for refreshing data
+
     const filteredHoldings = holdings.filter((holding) =>
       assetTypeFilter === 'all' ||
       holding.asset_type === assetTypeFilter
@@ -135,7 +137,7 @@ export default function Dashboard() {
     return () => {
       ignore = true
     }
-  }, [selectedPortfolioId])
+  }, [selectedPortfolioId, refreshKey])
 
 
     useEffect(() => {
@@ -166,7 +168,7 @@ export default function Dashboard() {
       return () => {
         ignore = true
       }
-    }, [selectedPortfolioId])
+    }, [selectedPortfolioId, refreshKey])
 
   
   function handlePortfolioChange(id: number) {
@@ -394,26 +396,12 @@ export default function Dashboard() {
           )}
         </div>
       </section>
+      <TransactionForm
+        key={selectedPortfolioId}
+        portfolioId={selectedPortfolioId}
+        onSaved={() => setRefreshKey((k) => k + 1)}
+      />
       {/* Holdings table */}
-      <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-        <label htmlFor="asset-filter" className="text-sm font-medium text-slate-600">
-          Filter by asset type
-        </label>
-
-        <select
-          id="asset-filter"
-          value={assetTypeFilter}
-          onChange={(event) => setAssetTypeFilter(event.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="all">All assets</option>
-          {[...new Set(holdings.map((holding) => holding.asset_type))].map((type) => (
-            <option key={type} value={type}>
-              {type.charAt(0).toUpperCase() + type.slice(1)}
-            </option>
-          ))}
-        </select>
-      </div>
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
           <div>
@@ -428,6 +416,25 @@ export default function Dashboard() {
           <BriefcaseBusiness size={20} className="text-slate-400" />
         </div>
 
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <label htmlFor="asset-filter" className="text-sm font-medium text-slate-600">
+            Filter by asset type
+          </label>
+
+          <select
+            id="asset-filter"
+            value={assetTypeFilter}
+            onChange={(event) => setAssetTypeFilter(event.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="all">All assets</option>
+            {[...new Set(holdings.map((holding) => holding.asset_type))].map((type) => (
+              <option key={type} value={type}>
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">

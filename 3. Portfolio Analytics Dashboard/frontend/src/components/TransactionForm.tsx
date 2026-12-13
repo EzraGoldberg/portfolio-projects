@@ -15,6 +15,7 @@ export default function TransactionForm({ portfolioId, onSaved }: Props) {
   const [price, setPrice] = useState('')
   const [fees, setFees] = useState('0')
   const [message, setMessage] = useState('')
+  const [messageIsError, setMessageIsError] = useState(false)
   const [saving, setSaving] = useState(false)
   const isTrade = type === 'buy' || type === 'sell'
 
@@ -29,6 +30,7 @@ export default function TransactionForm({ portfolioId, onSaved }: Props) {
     event.preventDefault()
     setSaving(true)
     setMessage('')
+    setMessageIsError(false)
     try {
       const response = await fetch(
         `http://127.0.0.1:8000/portfolios/${portfolioId}/transactions`,
@@ -59,6 +61,7 @@ export default function TransactionForm({ portfolioId, onSaved }: Props) {
       setMessage('Transaction saved.')
       onSaved()
     } catch (err) {
+      setMessageIsError(true)
       setMessage(err instanceof Error ? err.message : 'Unable to save')
     } finally {
       setSaving(false)
@@ -112,7 +115,12 @@ export default function TransactionForm({ portfolioId, onSaved }: Props) {
         className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
         {saving ? 'Saving...' : 'Save'}
       </button>
-      <p role="status" className="w-full text-sm text-slate-600">{message}</p>
+      <p 
+        role="status" 
+        className={`w-full text-sm ${messageIsError ? 'text-red-600' : 'text-emerald-700'}`}
+      >
+      {message}
+      </p>
     </form>
   )
 }

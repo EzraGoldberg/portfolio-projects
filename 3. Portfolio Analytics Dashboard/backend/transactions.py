@@ -5,19 +5,10 @@ from sqlalchemy.orm import Session
 
 from database import engine
 from models import Portfolio, Asset, Holding, Transaction
+from analytics import get_cash_balance
 from schemas import TransactionCreate
 
 router = APIRouter()
-ZERO = Decimal("0")
-
-
-def cash_balance(transactions):
-    total = ZERO
-    for t in transactions:
-        sign = 1 if t.transaction_type in ("deposit", "sell", "dividend") else -1
-        total += sign * t.quantity * t.price - t.fees
-    return total
-
 
 def apply_transaction(session, portfolio_id, data):
     # The row lock stops two requests from spending the same cash
@@ -29,7 +20,7 @@ def apply_transaction(session, portfolio_id, data):
     if history and data.transaction_date < max(t.transaction_date for t in history):
         raise HTTPException(400, "Date is earlier than the latest transaction")
 
-    cash = cash_balance(history)
+    cash = get_cash_balance(session, portfolio_id)
     amount = data.quantity * data.price
 
     if data.transaction_type == "withdrawal" and amount > cash:

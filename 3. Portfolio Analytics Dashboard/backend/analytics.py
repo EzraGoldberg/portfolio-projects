@@ -11,6 +11,21 @@ from models import Portfolio, Holding, Asset, Transaction, HistoricalPrice
 def to_decimal(value):
     return Decimal(str(value or 0))
 
+def cash_change(transaction) -> Decimal:
+    amount = to_decimal(transaction.quantity) * to_decimal(transaction.price)
+    fees = to_decimal(transaction.fees)
+    transaction_type = transaction.transaction_type.lower()
+
+    if transaction_type == "deposit":
+        return amount
+    elif transaction_type == "withdrawal":
+        return -amount
+    elif transaction_type == "buy":
+        return -(amount + fees)
+    elif transaction_type in ("sell", "dividend"):
+        return amount - fees
+
+    return Decimal("0")
 
 def get_cash_balance(db: Session, portfolio_id: int) -> Decimal:
     """Calculate cash from the portfolio's transaction ledger."""
@@ -19,27 +34,10 @@ def get_cash_balance(db: Session, portfolio_id: int) -> Decimal:
         .filter(Transaction.portfolio_id == portfolio_id)
         .all()
     )
-
-    cash = Decimal("0")
-
-    for transaction in transactions:
-        amount = to_decimal(transaction.quantity) * to_decimal(transaction.price)
-        fees = to_decimal(transaction.fees)
-        transaction_type = transaction.transaction_type.lower()
-
-        if transaction_type == "deposit":
-            cash += amount
-        elif transaction_type == "withdrawal":
-            cash -= amount
-        elif transaction_type == "buy":
-            cash -= amount + fees
-        elif transaction_type == "sell":
-            cash += amount - fees
-        elif transaction_type == "dividend":
-            cash += amount - fees
-
-    return cash
-
+    return sum(
+        (cash_change(transaction) for transaction in transactions),
+        Decimal("0")
+    )
 
 def get_portfolio_analytics(db: Session, portfolio_id: int):
     portfolio = db.query(Portfolio).filter(
@@ -163,67 +161,149 @@ def get_portfolio_analytics(db: Session, portfolio_id: int):
 
 def get_portfolio_performance(db: Session, portfolio_id: int):
     """Calculate historical portfolio value from available daily prices."""
-    holdings = (
-        db.query(Holding, Asset)
-        .join(Asset, Holding.asset_id == Asset.id)
-        .filter(Holding.portfolio_id == portfolio_id)
+    # Load all portfolio transactions in chronological order.
+    transactions = (
+        db.query(Transaction)
+        .filter(Transaction.portfolio_id == portfolio_id)
+        .order_by(Transaction.transaction_date, Transaction.id)
         .all()
     )
 
-    if not holdings:
+    if not transactions:
         return []
 
-    # Load price history for every asset in the portfolio.
+    # Find every asset that has ever been traded in this portfolio.
+    asset_ids = {
+        transaction.asset_id
+        for transaction in transactions
+        if transaction.asset_id is not None
+    }
+
+    # Load historical prices for those assets.
     histories = {}
 
-    for holding, asset in holdings:
+    if asset_ids:
         prices = (
             db.query(HistoricalPrice)
-            .filter(HistoricalPrice.asset_id == asset.id)
+            .filter(HistoricalPrice.asset_id.in_(asset_ids))
             .order_by(HistoricalPrice.price_date.asc())
             .all()
         )
-        histories[asset.id] = prices
 
+        for price in prices:
+            histories.setdefault(price.asset_id, []).append(price)
+
+    # Use all available price dates as valuation dates.
     all_dates = sorted({
         price.price_date
-        for prices in histories.values()
-        for price in prices
+        for history in histories.values()
+        for price in history
     })
 
+    if not all_dates:
+        return []
+
+    # Track the reconstructed quantity of each asset.
+    quantities = defaultdict(Decimal)
+
+    # Track the latest available price for each asset.
+    price_positions = {asset_id: 0 for asset_id in histories}
+    latest_prices = {}
+
+    cash = Decimal("0")
+    previous_value = None
+    previous_date = None
+    growth_factor = Decimal("1")
+
+    transaction_index = 0
     results = []
 
     for current_date in all_dates:
-        portfolio_value = Decimal("0")
+        external_flow = Decimal("0")
 
-        for holding, asset in holdings:
-            available_prices = [
-                price for price in histories[asset.id]
-                if price.price_date <= current_date
-            ]
+        # Apply every transaction up to this valuation date.
+        while (
+            transaction_index < len(transactions)
+            and transactions[transaction_index].transaction_date <= current_date
+        ):
+            transaction = transactions[transaction_index]
 
-            if not available_prices:
+            transaction_type = transaction.transaction_type.lower()
+            amount = (
+                to_decimal(transaction.quantity)
+                * to_decimal(transaction.price)
+            )
+
+            # Reconstruct asset quantities.
+            if transaction_type == "buy" and transaction.asset_id is not None:
+                quantities[transaction.asset_id] += to_decimal(
+                    transaction.quantity
+                )
+
+            elif transaction_type == "sell" and transaction.asset_id is not None:
+                quantities[transaction.asset_id] -= to_decimal(
+                    transaction.quantity
+                )
+
+            # Reconstruct cash using the shared cash calculation.
+            cash += cash_change(transaction)
+
+            # Deposits and withdrawals are external cash flows.
+            if previous_date is not None:
+                if transaction_type == "deposit":
+                    external_flow += amount
+                elif transaction_type == "withdrawal":
+                    external_flow -= amount
+
+            transaction_index += 1
+
+        # Update the latest known price for each asset.
+        for asset_id, history in histories.items():
+            position = price_positions[asset_id]
+
+            while (
+                position < len(history)
+                and history[position].price_date <= current_date
+            ):
+                latest_prices[asset_id] = to_decimal(
+                    history[position].close_price
+                )
+                position += 1
+
+            price_positions[asset_id] = position
+
+        # Calculate the market value of reconstructed holdings.
+        invested_value = Decimal("0")
+
+        for asset_id, quantity in quantities.items():
+            if asset_id not in latest_prices:
                 continue
 
-            latest_price = available_prices[-1]
-            portfolio_value += (
-                to_decimal(holding.quantity)
-                * to_decimal(latest_price.close_price)
-            )
+            invested_value += quantity * latest_prices[asset_id]
+
+        # Total portfolio value includes cash.
+        portfolio_value = invested_value + cash
+
+        # Calculate daily return excluding external cash flows.
+        if previous_value is None or previous_value <= 0:
+            daily_return = Decimal("0")
+        else:
+            daily_return = (
+                (portfolio_value - external_flow) / previous_value
+            ) - Decimal("1")
+
+        # Compound daily returns into a cumulative return.
+        growth_factor *= Decimal("1") + daily_return
 
         results.append({
             "date": current_date.isoformat(),
             "portfolio_value": float(portfolio_value),
+            "return_pct": float(
+                (growth_factor - Decimal("1")) * Decimal("100")
+            ),
         })
 
-    if results:
-        starting_value = results[0]["portfolio_value"]
-
-        for item in results:
-            item["return_pct"] = (
-                (item["portfolio_value"] / starting_value - 1) * 100
-                if starting_value else 0
-            )
+        previous_value = portfolio_value
+        previous_date = current_date
 
     return results
-
